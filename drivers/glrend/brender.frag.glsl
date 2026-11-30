@@ -290,7 +290,19 @@ void main() {
     fragColour = vec3(r, g, b);
 #endif
 
-    if (hd_light > 0.5) {
+    if (hd_light > 1.5) {
+        // people: the same key light, wrapped round and without gloss, so they
+        // stay readable from any side
+        vec3 n = normalize(normal.xyz);
+        vec3 v = normalize(-position.xyz);
+        if (dot(n, v) < 0.0) {
+            n = -n;
+        }
+        vec3 l = normalize(vec3(0.25, 0.85, 0.46));
+        float diffuse = 0.72 + 0.42 * max(dot(n, l), 0.0) + 0.10 * n.y;
+        float sheen = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.07;
+        fragColour.rgb = fragColour.rgb * diffuse + sheen * vec3(0.9, 0.6, 0.45);
+    } else if (hd_light > 0.5) {
         // a soft key light from above and in front, a gloss highlight and a
         // warm sheen from the evening sky on surfaces seen edge-on
         vec3 n = normalize(normal.xyz);

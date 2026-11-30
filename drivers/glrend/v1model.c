@@ -664,7 +664,10 @@ void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const 
         glDisable(GL_BLEND);
         glActiveTexture(GL_TEXTURE0);
         HdModelBindGL(self->hd);
-        glUniform1f(hVideo->brenderProgram.uniforms.hd_light, 1.0f);
+        glUniform1f(hVideo->brenderProgram.uniforms.hd_light, HdModelLightGL(self->hd));
+        if (HdModelLightGL(self->hd) > 1.5f) {
+            glUniform1f(hVideo->brenderProgram.uniforms.hd_relief, 0.0f);
+        }
         glBufferData(GL_UNIFORM_BUFFER, sizeof(model), &model, GL_STATIC_DRAW);
         glDrawElements(GL_TRIANGLES, HdModelCountGL(self->hd), GL_UNSIGNED_INT, NULL);
         glUniform1f(hVideo->brenderProgram.uniforms.hd_light, 0.0f);

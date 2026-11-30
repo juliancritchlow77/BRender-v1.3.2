@@ -7,6 +7,9 @@
  * Damage still shows: each vertex of the detailed mesh follows the movement of
  * the nearest vertices of the game's model away from where they first were.
  *
+ * A name "base~part" takes its colours from <base>.hdm.tga, shared by all such
+ * names; with a base starting "PED_" it is lit without gloss.
+ *
  * File: "HDM1", u32 vertices, u32 indices, 8 floats per vertex (position,
  * normal, texture coordinates), u32 indices.
  */
@@ -39,6 +42,7 @@ typedef struct hd_source {
     float min[3], max[3];
     int nvertices, nindices;
     GLuint texture, vbo, ibo, vao;
+    int matte; /* a person: no gloss */
     hd_binding* bindings;
 } hd_source;
 
@@ -50,6 +54,18 @@ struct hd_instance {
 /* every model name seen, with or without a replacement */
 static hd_source** hd_sources;
 static int hd_nsources, hd_room;
+
+/*
+ * A name "base~part" shares its colours with every other part of that base:
+ * <base>.hdm.tga, loaded once.
+ */
+typedef struct hd_shared {
+    struct hd_shared* next;
+    char path[512];
+    GLuint texture;
+} hd_shared;
+
+static hd_shared* hd_shared_textures;
 
 static GLuint hd_make_vao(HVIDEO hVideo, GLuint vbo, GLuint ibo) {
     GLuint vao;
@@ -81,6 +97,7 @@ static hd_source* hd_find(HVIDEO hVideo, const char* ident) {
     uint32_t* indices = NULL;
     br_boolean keyed;
     GLint bound;
+    hd_shared* shared;
     FILE* f;
     int i;
 
@@ -142,9 +159,28 @@ static hd_source* hd_find(HVIDEO hVideo, const char* ident) {
         }
     }
 
+    if (strchr(s->name, '~') != NULL) {
+        char base[64];
+        strcpy(base, s->name);
+        *strchr(base, '~') = '\0';
+        TexturePackFileName(path, sizeof(path), hVideo->texturePackDir, base, ".hdm");
+        s->matte = strncmp(base, "PED_", 4) == 0;
+    }
     strncat(path, ".tga", sizeof(path) - strlen(path) - 1);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
-    s->texture = TexturePackImageGL(path, &keyed);
+    for (shared = hd_shared_textures; shared != NULL && strcmp(shared->path, path) != 0; shared = shared->next) {
+    }
+    if (shared != NULL) {
+        s->texture = shared->texture;
+    } else {
+        s->texture = TexturePackImageGL(path, &keyed);
+        if (s->texture != 0 && strchr(s->name, '~') != NULL && (shared = (hd_shared*)calloc(1, sizeof(*shared))) != NULL) {
+            strncpy(shared->path, path, sizeof(shared->path) - 1);
+            shared->texture = s->texture;
+            shared->next = hd_shared_textures;
+            hd_shared_textures = shared;
+        }
+    }
     if (s->texture == 0) {
         goto bad;
     }
@@ -409,6 +445,10 @@ void HdModelFreeGL(struct hd_instance* inst) {
 void HdModelBindGL(const struct hd_instance* inst) {
     glBindVertexArray(inst->vao != 0 ? inst->vao : inst->source->vao);
     glBindTexture(GL_TEXTURE_2D, inst->source->texture);
+}
+
+GLfloat HdModelLightGL(const struct hd_instance* inst) {
+    return inst->source->matte ? 2.0f : 1.0f;
 }
 
 GLsizei HdModelCountGL(const struct hd_instance* inst) {
