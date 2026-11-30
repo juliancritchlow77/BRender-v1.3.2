@@ -90,6 +90,53 @@ out vec4 fragColour;
 uniform sampler2D main_texture;
 // 1 while a replacement model is being drawn: light it per pixel
 uniform float hd_light;
+// 1 while a solid texture-pack picture is being drawn: give it surface relief
+uniform float hd_relief;
+
+/*
+ * Treat the picture's brightness as height and shade the bumps from a low
+ * evening sun. Only the difference a bump makes is applied, so flat areas keep
+ * exactly the picture's own brightness.
+ *
+ * It must not flicker: heights are compared at least two texels apart through
+ * the mipmaps, and the effect fades out where the picture is drawn smaller than
+ * it is, where bumps would be smaller than a pixel.
+ */
+float surfaceHeight(in vec2 coord, in vec2 dx, in vec2 dy)
+{
+    return dot(textureGrad(main_texture, coord, dx, dy).rgb, vec3(0.3, 0.59, 0.11));
+}
+
+float surfaceRelief(in vec2 coord)
+{
+    vec2 dx = dFdx(coord);
+    vec2 dy = dFdy(coord);
+    vec3 dpdx = dFdx(position.xyz);
+    vec3 dpdy = dFdy(position.xyz);
+    vec2 size = vec2(textureSize(main_texture, 0));
+    float across = max(length(dx * size), 1e-4); /* texels per pixel */
+    float down = max(length(dy * size), 1e-4);
+    float fade = clamp(2.0 - max(across, down), 0.0, 1.0);
+    if (fade <= 0.0) {
+        return 1.0;
+    }
+    /* step to compare over, in pixels: one pixel, or two texels where that is wider */
+    float sx = max(1.0, 2.0 / across);
+    float sy = max(1.0, 2.0 / down);
+    vec2 wide_x = dx * sx;
+    vec2 wide_y = dy * sy;
+    /* change in height per pixel */
+    float hx = (surfaceHeight(coord + 0.5 * wide_x, wide_x, wide_y) - surfaceHeight(coord - 0.5 * wide_x, wide_x, wide_y)) / sx;
+    float hy = (surfaceHeight(coord + 0.5 * wide_y, wide_x, wide_y) - surfaceHeight(coord - 0.5 * wide_y, wide_x, wide_y)) / sy;
+    vec3 n = normalize(cross(dpdx, dpdy));
+    vec3 r1 = cross(dpdy, n);
+    vec3 r2 = cross(n, dpdx);
+    float det = dot(dpdx, r1);
+    vec3 slope = sign(det) * (hx * r1 + hy * r2);
+    vec3 bumped = normalize(abs(det) * n - 0.012 * slope);
+    vec3 sun = normalize(mat3(model_view) * vec3(0.45, 0.6, 0.35));
+    return clamp(1.0 + fade * 0.6 * (dot(bumped, sun) - dot(n, sun)), 0.72, 1.28);
+}
 
 vec3 adjustBrightness(in vec3 colour, in float brightness)
 {
@@ -214,6 +261,10 @@ void main() {
         if(!disable_colour_key && textureColour.rgb == vec3(0)) {
             discard;
         }
+    }
+
+    if (hd_relief > 0.5 && !disable_texture) {
+        textureColour.rgb *= surfaceRelief(mappedUV);
     }
 
     if (lighting == 1u) {

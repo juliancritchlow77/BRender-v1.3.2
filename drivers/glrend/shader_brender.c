@@ -25,6 +25,7 @@ static void VIDEOI_GetShaderVariables(HVIDEO hVideo) {
     hVideo->brenderProgram.attributes.aColour = glGetAttribLocation(hVideo->brenderProgram.program, "aColour");
     hVideo->brenderProgram.uniforms.main_texture = glGetUniformLocation(hVideo->brenderProgram.program, "main_texture");
     hVideo->brenderProgram.uniforms.hd_light = glGetUniformLocation(hVideo->brenderProgram.program, "hd_light");
+    hVideo->brenderProgram.uniforms.hd_relief = glGetUniformLocation(hVideo->brenderProgram.program, "hd_relief");
     GL_CHECK_ERROR();
 }
 

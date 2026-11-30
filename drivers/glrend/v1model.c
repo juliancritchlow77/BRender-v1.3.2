@@ -553,6 +553,13 @@ static void apply_stored_properties(HVIDEO hVideo, state_stack* state, uint32_t 
             }
         }
 
+        /* solid pack pictures get surface relief from their own detail */
+        glUniform1f(hVideo->brenderProgram.uniforms.hd_relief,
+            HD_ENABLED(hVideo) && state->prim.colour_map != NULL && state->prim.colour_map->replacement_tex != 0
+                    && !state->prim.colour_map->replacement_keyed
+                ? 1.0f
+                : 0.0f);
+
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (GLint)minFilter);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (GLint)magFilter);
 

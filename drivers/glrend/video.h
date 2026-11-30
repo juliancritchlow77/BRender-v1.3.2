@@ -53,6 +53,7 @@ typedef struct _VIDEO {
         struct {
             GLint main_texture; /* sampler2D */
             GLint hd_light;     /* float: 1 while drawing a replacement model */
+            GLint hd_relief;    /* float: 1 while drawing a solid texture-pack picture */
         } uniforms;
 
         GLuint uboScene;
