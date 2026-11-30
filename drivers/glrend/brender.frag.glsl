@@ -88,6 +88,8 @@ in vec3 v_frag_pos;
 out vec4 fragColour;
 
 uniform sampler2D main_texture;
+// 1 while a replacement model is being drawn: light it per pixel
+uniform float hd_light;
 
 vec3 adjustBrightness(in vec3 colour, in float brightness)
 {
@@ -236,6 +238,21 @@ void main() {
     float b = floor(fragColour.b * 31.0) / 31.0;
     fragColour = vec3(r, g, b);
 #endif
+
+    if (hd_light > 0.5) {
+        // a soft key light from above and in front, a gloss highlight and a
+        // warm sheen from the evening sky on surfaces seen edge-on
+        vec3 n = normalize(normal.xyz);
+        vec3 v = normalize(-position.xyz);
+        if (dot(n, v) < 0.0) {
+            n = -n;
+        }
+        vec3 l = normalize(vec3(0.25, 0.85, 0.46));
+        float diffuse = 0.50 + 0.52 * max(dot(n, l), 0.0) + 0.08 * n.y;
+        float gloss = pow(max(dot(reflect(-l, n), v), 0.0), 22.0) * 0.34;
+        float sheen = pow(1.0 - max(dot(n, v), 0.0), 4.0) * 0.20;
+        fragColour.rgb = fragColour.rgb * diffuse + vec3(gloss) + sheen * vec3(0.9, 0.55, 0.35);
+    }
 
     // Apply alpha transparency
     fragColour.a = alpha;

@@ -89,10 +89,21 @@ static br_error BR_CMETHOD_DECL(br_geometry_v1_model_gl,
     storedNew)(struct br_geometry_v1_model* self, struct br_renderer* renderer,
     struct br_geometry_stored** psg, struct v11model_f* model, br_token type,
     br_token_value* tv) {
+    const char* name = NULL;
+
     ASSERT(type == BRT_TRIANGLE);
+
+    for (; tv != NULL && tv->t != BR_NULL_TOKEN; tv++) {
+        if (tv->t == BRT_IDENTIFIER_CSTR) {
+            name = tv->v.cstr;
+        }
+    }
 
     if ((*psg = GeometryStoredGLAllocate(self, "MODEL", renderer, (struct v11model*)model)) == NULL)
         return BRE_FAIL;
+
+    /* the texture pack may hold a replacement for this model */
+    (*psg)->hd = HdModelAttachGL(&renderer->pixelmap->screen->asFront.video, name, (struct v11model*)model);
 
     return BRE_OK;
 }

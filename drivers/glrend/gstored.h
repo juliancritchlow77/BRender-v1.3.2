@@ -84,6 +84,9 @@ typedef struct br_geometry_stored {
     GLuint gl_ibo;
 
     gl_groupinfo* groups;
+
+    /* a replacement for the whole model from the texture pack, or NULL */
+    struct hd_instance* hd;
 } br_geometry_stored;
 
 #endif

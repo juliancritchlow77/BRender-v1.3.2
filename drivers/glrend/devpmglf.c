@@ -251,6 +251,7 @@ br_device_pixelmap* DevicePixelmapGLAllocateFront(br_device* dev, br_output_faci
     self->asFront.video.textureFilter = self->asFront.callbacks.texture_filter;
     self->asFront.video.textureDumpDir = self->asFront.callbacks.texture_dump_dir;
     self->asFront.video.texturePackDir = self->asFront.callbacks.texture_pack_dir;
+    self->asFront.video.hdEnabled = self->asFront.callbacks.hd_enabled;
     self->asFront.tex_white = DeviceGLBuildWhiteTexture();
     self->asFront.tex_checkerboard = DeviceGLBuildCheckerboardTexture();
 

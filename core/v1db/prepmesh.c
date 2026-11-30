@@ -1195,8 +1195,12 @@ void BR_PUBLIC_ENTRY BrModelUpdate(br_model *model, br_uint_16 flags)
 		br_boolean b;
 		br_token_value tv[] = {
 			{BRT_CAN_SHARE_B, { BR_TRUE}},
+			{BRT_IDENTIFIER_CSTR, { 0}},
 			{0},
 		};
+
+		/* so a driver can know which model it is storing */
+		tv[1].v.cstr = model->identifier;
 
 		/*
 		 * Release any existing stored object

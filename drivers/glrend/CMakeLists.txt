@@ -58,6 +58,7 @@ set(RENDERER_FILES
         gstored.c
         gstored.h
         v1model.c
+        hdmodel.c
 
         onscreen.c
 

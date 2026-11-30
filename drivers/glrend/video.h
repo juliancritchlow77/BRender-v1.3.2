@@ -24,6 +24,7 @@ typedef struct _VIDEO {
     int textureFilter;
     const char* textureDumpDir;
     const char* texturePackDir;
+    const int* hdEnabled; /* NULL or non-zero: draw the pack */
 
     struct {
         GLuint program;
@@ -51,6 +52,7 @@ typedef struct _VIDEO {
 
         struct {
             GLint main_texture; /* sampler2D */
+            GLint hd_light;     /* float: 1 while drawing a replacement model */
         } uniforms;
 
         GLuint uboScene;

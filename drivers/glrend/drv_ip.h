@@ -84,6 +84,26 @@ GLenum BufferStoredGLGetTexture(br_buffer_stored* self);
  */
 void TexturePackLoadGL(HVIDEO hVideo, br_buffer_stored* tex);
 
+/* v1model.c: a file name in the pack for a texture or model name */
+void TexturePackFileName(char* out, size_t size, const char* dir, const char* ident, const char* ending);
+
+/* v1model.c: a TGA file as a GL texture with mipmaps, or 0 */
+GLuint TexturePackImageGL(const char* path, br_boolean* out_keyed);
+
+/*
+ * hdmodel.c: replacement models. Attach returns NULL if the pack has none for
+ * this model name; Bind selects its vertex array and texture for drawing.
+ */
+struct v11model;
+struct hd_instance;
+struct hd_instance* HdModelAttachGL(HVIDEO hVideo, const char* ident, const struct v11model* model);
+void HdModelFreeGL(struct hd_instance* inst);
+void HdModelBindGL(const struct hd_instance* inst);
+GLsizei HdModelCountGL(const struct hd_instance* inst);
+
+/* whether the upgraded graphics are switched on (the pack is drawn) */
+#define HD_ENABLED(hVideo) ((hVideo)->hdEnabled == NULL || *(hVideo)->hdEnabled)
+
 /*
  * gv1buckt.c
  */

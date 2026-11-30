@@ -167,6 +167,8 @@ br_geometry_stored* GeometryStoredGLAllocate(br_geometry_v1_model* gv1model, con
     self->gl_ibo = build_ibo(model, total_faces, self->groups);
     self->gl_vao = create_vao(&r->pixelmap->screen->asFront.video, self->gl_vbo_posn, self->gl_vbo, self->gl_ibo);
 
+    self->hd = NULL;
+
     glBindVertexArray(0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -182,6 +184,8 @@ static void BR_CMETHOD(br_geometry_stored_gl, free)(br_object* _self) {
     glDeleteBuffers(1, &self->gl_vbo_posn);
     glDeleteBuffers(1, &self->gl_vbo);
     glDeleteBuffers(1, &self->gl_ibo);
+    HdModelFreeGL(self->hd);
+    self->hd = NULL;
     BrResFreeNoCallback(self);
 }
 

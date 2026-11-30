@@ -297,30 +297,34 @@ static void texpack_upload_keyed_mips(uint8_t* pixels, int w, int h) {
     }
 }
 
-void TexturePackLoadGL(HVIDEO hVideo, br_buffer_stored* tex) {
-    br_pixelmap* src = tex->source;
+void TexturePackFileName(char* out, size_t size, const char* dir, const char* ident, const char* ending) {
+    size_t n = 0;
+    const char* c;
+
+    n = (size_t)snprintf(out, size, "%s/", dir);
+    for (c = ident; *c != '\0' && n + 32 < size; c++) {
+        out[n++] = (isalnum((unsigned char)*c) || *c == '-') ? *c : '_';
+    }
+    snprintf(out + n, size - n, "%s", ending);
+}
+
+GLuint TexturePackImageGL(const char* path, br_boolean* out_keyed) {
     br_uint_32* pixels;
-    char path[512];
+    GLuint texture = 0;
     GLint bound;
     int w, h;
 
-    if (hVideo->texturePackDir == NULL || tex->replacement_tried || src == NULL) {
-        return;
-    }
-    tex->replacement_tried = BR_TRUE;
-    texpack_path(path, sizeof(path), hVideo->texturePackDir, src->identifier, src->width, src->height);
-    pixels = texpack_load(path, &w, &h, &tex->replacement_keyed);
+    pixels = texpack_load(path, &w, &h, out_keyed);
     if (pixels == NULL) {
-        return;
+        return 0;
     }
-
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
-    glGenTextures(1, &tex->replacement_tex);
-    glBindTexture(GL_TEXTURE_2D, tex->replacement_tex);
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-    if (tex->replacement_keyed) {
+    if (*out_keyed) {
         texpack_upload_keyed_mips((uint8_t*)pixels, w, h);
     } else {
         glGenerateMipmap(GL_TEXTURE_2D);
@@ -328,6 +332,19 @@ void TexturePackLoadGL(HVIDEO hVideo, br_buffer_stored* tex) {
     glBindTexture(GL_TEXTURE_2D, (GLuint)bound);
     free(pixels);
     GL_CHECK_ERROR();
+    return texture;
+}
+
+void TexturePackLoadGL(HVIDEO hVideo, br_buffer_stored* tex) {
+    br_pixelmap* src = tex->source;
+    char path[512];
+
+    if (hVideo->texturePackDir == NULL || tex->replacement_tried || src == NULL) {
+        return;
+    }
+    tex->replacement_tried = BR_TRUE;
+    texpack_path(path, sizeof(path), hVideo->texturePackDir, src->identifier, src->width, src->height);
+    tex->replacement_tex = TexturePackImageGL(path, &tex->replacement_keyed);
 }
 
 /*
@@ -523,7 +540,7 @@ static void apply_stored_properties(HVIDEO hVideo, state_stack* state, uint32_t 
         // A texture pack picture is drawn instead of the game's texture. It is
         // many times larger, so it must be sampled from its mipmaps: without
         // them distant surfaces sparkle and crawl as the camera moves.
-        if (state->prim.colour_map != NULL && state->prim.colour_map->replacement_tex != 0) {
+        if (HD_ENABLED(hVideo) && state->prim.colour_map != NULL && state->prim.colour_map->replacement_tex != 0) {
             glBindTexture(GL_TEXTURE_2D, state->prim.colour_map->replacement_tex);
             if (state->prim.colour_map->replacement_keyed) {
                 // whole texels only, so see-through edges stay clean
@@ -567,6 +584,12 @@ void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const 
     br_renderer_state_stored* stored = groupinfo->stored;
     br_boolean unlit;
     shader_data_model model;
+    br_boolean replaced = self->hd != NULL && HD_ENABLED(hVideo);
+
+    /* A replacement model is drawn whole, in place of the first group */
+    if (replaced && groupinfo != self->groups) {
+        return;
+    }
 
     /* Update the per-model cache (matrices and lights) */
     StateGLUpdateModel(cache, &renderer->state.current->matrix);
@@ -621,6 +644,26 @@ void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const 
 
     BrVector4Set(&model.clear_colour, renderer->pixelmap->asBack.clearColour[0], renderer->pixelmap->asBack.clearColour[1],
         renderer->pixelmap->asBack.clearColour[2], renderer->pixelmap->asBack.clearColour[3]);
+
+    if (replaced) {
+        /* its own solid colours and lighting; matrices, depth and fog as the model's */
+        model.disable_texture = 0;
+        model.disable_colour_key = 1;
+        model.uv_source = 0;
+        BrMatrix4Identity(&model.map_transform);
+        model.lighting = 0;
+        model.prelit = 0;
+        model.alpha = 1.0f;
+        glDisable(GL_BLEND);
+        glActiveTexture(GL_TEXTURE0);
+        HdModelBindGL(self->hd);
+        glUniform1f(hVideo->brenderProgram.uniforms.hd_light, 1.0f);
+        glBufferData(GL_UNIFORM_BUFFER, sizeof(model), &model, GL_STATIC_DRAW);
+        glDrawElements(GL_TRIANGLES, HdModelCountGL(self->hd), GL_UNSIGNED_INT, NULL);
+        glUniform1f(hVideo->brenderProgram.uniforms.hd_light, 0.0f);
+        GL_CHECK_ERROR();
+        return;
+    }
 
     glBufferData(GL_UNIFORM_BUFFER, sizeof(model), &model, GL_STATIC_DRAW);
     glDrawElements(GL_TRIANGLES, groupinfo->count, GL_UNSIGNED_SHORT, groupinfo->offset);

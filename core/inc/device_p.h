@@ -53,6 +53,12 @@ typedef struct br_device_gl_callback_procs {
      */
     const char*                            texture_dump_dir;
     const char*                            texture_pack_dir;
+
+    /*
+     * Read every frame: while it points at zero the pack is not drawn (the
+     * game's own textures and models are). NULL: always drawn.
+     */
+    const int*                             hd_enabled;
 } br_device_gl_callback_procs;
 
 #endif
