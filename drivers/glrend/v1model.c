@@ -171,8 +171,11 @@ static void texpack_dump(HVIDEO hVideo, br_pixelmap* src, const br_uint_32* pale
     fclose(f);
 }
 
-/* Reads a 24 or 32 bit uncompressed TGA as RGBA bytes. Returns NULL if it isn't one. */
-static br_uint_32* texpack_load(const char* path, int* out_w, int* out_h) {
+/*
+ * Reads a 24 or 32 bit uncompressed TGA as RGBA bytes. Returns NULL if it isn't one.
+ * out_keyed is set if any of it is see-through.
+ */
+static br_uint_32* texpack_load(const char* path, int* out_w, int* out_h, br_boolean* out_keyed) {
     FILE* f = fopen(path, "rb");
     uint8_t header[18];
     int w, h, bpp, x, y;
@@ -203,6 +206,7 @@ static br_uint_32* texpack_load(const char* path, int* out_w, int* out_h) {
         return NULL;
     }
     fclose(f);
+    *out_keyed = BR_FALSE;
     for (y = 0; y < h; y++) {
         int sy = (header[17] & 0x20) ? y : h - 1 - y;
         for (x = 0; x < w; x++) {
@@ -215,6 +219,7 @@ static br_uint_32* texpack_load(const char* path, int* out_w, int* out_h) {
              */
             if (a < 128) {
                 d[0] = d[1] = d[2] = 0;
+                *out_keyed = BR_TRUE;
             } else {
                 d[0] = s[2];
                 d[1] = s[1];
@@ -246,8 +251,89 @@ static br_uint_32 texpack_hash(br_pixelmap* src) {
 }
 
 /*
- * Take a pixelmap and palette and convert 8 bit to 32 bit just in time, or, if
- * the texture pack has a replacement for it, use that.
+ * Uploads the smaller copies (mipmaps) of a see-through texture. glGenerateMipmap
+ * would blend the black that marks see-through texels into their neighbours,
+ * leaving dark rims. Here each smaller texel is the average of the solid texels
+ * it covers, and see-through only if most of them are. Overwrites pixels.
+ */
+static void texpack_upload_keyed_mips(uint8_t* pixels, int w, int h) {
+    int level, x, y, i, c;
+
+    for (level = 1; w > 1 || h > 1; level++) {
+        int nw = w > 1 ? w / 2 : 1;
+        int nh = h > 1 ? h / 2 : 1;
+
+        for (y = 0; y < nh; y++) {
+            for (x = 0; x < nw; x++) {
+                int sum[3] = { 0, 0, 0 };
+                int solid = 0;
+                uint8_t* d;
+
+                for (i = 0; i < 4; i++) {
+                    int sx = w > 1 ? x * 2 + (i & 1) : 0;
+                    int sy = h > 1 ? y * 2 + (i >> 1) : 0;
+                    const uint8_t* s = pixels + ((size_t)sy * w + sx) * 4;
+                    if (s[0] | s[1] | s[2]) {
+                        for (c = 0; c < 3; c++) {
+                            sum[c] += s[c];
+                        }
+                        solid++;
+                    }
+                }
+                /* the destination never runs ahead of the texels still to be read */
+                d = pixels + ((size_t)y * nw + x) * 4;
+                for (c = 0; c < 3; c++) {
+                    d[c] = solid >= 2 ? (uint8_t)(sum[c] / solid) : 0;
+                }
+                if (solid >= 2 && (d[0] | d[1] | d[2]) == 0) {
+                    d[0] = d[1] = d[2] = 1;
+                }
+                d[3] = 255;
+            }
+        }
+        w = nw;
+        h = nh;
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    }
+}
+
+void TexturePackLoadGL(HVIDEO hVideo, br_buffer_stored* tex) {
+    br_pixelmap* src = tex->source;
+    br_uint_32* pixels;
+    char path[512];
+    GLint bound;
+    int w, h;
+
+    if (hVideo->texturePackDir == NULL || tex->replacement_tried || src == NULL) {
+        return;
+    }
+    tex->replacement_tried = BR_TRUE;
+    texpack_path(path, sizeof(path), hVideo->texturePackDir, src->identifier, src->width, src->height);
+    pixels = texpack_load(path, &w, &h, &tex->replacement_keyed);
+    if (pixels == NULL) {
+        return;
+    }
+
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+    glGenTextures(1, &tex->replacement_tex);
+    glBindTexture(GL_TEXTURE_2D, tex->replacement_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    if (tex->replacement_keyed) {
+        texpack_upload_keyed_mips((uint8_t*)pixels, w, h);
+    } else {
+        glGenerateMipmap(GL_TEXTURE_2D);
+    }
+    glBindTexture(GL_TEXTURE_2D, (GLuint)bound);
+    free(pixels);
+    GL_CHECK_ERROR();
+}
+
+/*
+ * Take a pixelmap and palette and convert 8 bit to 32 bit just in time. A
+ * texture pack replacement lives in its own GL texture, made when the pixelmap
+ * was stored; this only checks that it still applies.
  */
 static void update_paletted_texture(HVIDEO hVideo, br_buffer_stored* tex, br_uint_32 *palette) {
     br_pixelmap* src = tex->source;
@@ -255,27 +341,21 @@ static void update_paletted_texture(HVIDEO hVideo, br_buffer_stored* tex, br_uin
     if (hVideo->textureDumpDir != NULL) {
         texpack_dump(hVideo, src, palette);
     }
-    if (hVideo->texturePackDir != NULL && !tex->replacement_tried) {
-        char path[512];
-        tex->replacement_tried = BR_TRUE;
-        texpack_path(path, sizeof(path), hVideo->texturePackDir, src->identifier, src->width, src->height);
-        tex->replacement = texpack_load(path, &tex->replacement_w, &tex->replacement_h);
-        tex->replacement_hash = texpack_hash(src);
-    } else if (tex->replacement != NULL && texpack_hash(src) != tex->replacement_hash) {
-        /*
-         * The game has drawn into the texture since: it is animated (the rear
-         * view camera, a video), so a fixed picture would freeze it.
-         */
-        free(tex->replacement);
-        tex->replacement = NULL;
-        /* the texture is now the replacement's size: go back to the game's */
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, src->width, src->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    }
-    if (tex->replacement != NULL) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tex->replacement_w, tex->replacement_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, tex->replacement);
-        glGenerateMipmap(GL_TEXTURE_2D);
-        GL_CHECK_ERROR();
-        return;
+    TexturePackLoadGL(hVideo, tex);
+    if (tex->replacement_tex != 0) {
+        br_uint_32 hash = texpack_hash(src);
+        if (!tex->replacement_hashed) {
+            /* taken when first drawn: the game has finished preparing the pixels by then */
+            tex->replacement_hashed = BR_TRUE;
+            tex->replacement_hash = hash;
+        } else if (hash != tex->replacement_hash) {
+            /*
+             * The game has drawn into the texture since: it is animated (the rear
+             * view camera, a video), so a fixed picture would freeze it.
+             */
+            glDeleteTextures(1, &tex->replacement_tex);
+            tex->replacement_tex = 0;
+        }
     }
 
     uint32_t* buffer = BrScratchAllocate(sizeof(uint32_t) * src->width * src->height);
@@ -438,6 +518,22 @@ static void apply_stored_properties(HVIDEO hVideo, state_stack* state, uint32_t 
             minFilter = GL_LINEAR_MIPMAP_LINEAR;
             magFilter = GL_LINEAR;
             maxAnisotropy = hVideo->textureFilter >= 2 ? hVideo->maxAnisotropy : 1.0f;
+        }
+
+        // A texture pack picture is drawn instead of the game's texture. It is
+        // many times larger, so it must be sampled from its mipmaps: without
+        // them distant surfaces sparkle and crawl as the camera moves.
+        if (state->prim.colour_map != NULL && state->prim.colour_map->replacement_tex != 0) {
+            glBindTexture(GL_TEXTURE_2D, state->prim.colour_map->replacement_tex);
+            if (state->prim.colour_map->replacement_keyed) {
+                // whole texels only, so see-through edges stay clean
+                minFilter = GL_NEAREST_MIPMAP_NEAREST;
+                maxAnisotropy = 1.0f;
+            } else {
+                minFilter = GL_LINEAR_MIPMAP_LINEAR;
+                magFilter = GL_LINEAR;
+                maxAnisotropy = hVideo->maxAnisotropy;
+            }
         }
 
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (GLint)minFilter);

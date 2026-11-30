@@ -75,9 +75,10 @@ struct br_buffer_stored* BufferStoredGLAllocate(br_renderer* renderer, br_token 
     self->device = ObjectDevice(renderer);
     self->renderer = renderer;
     self->gl_tex = 0;
-    self->replacement = NULL;
-    self->replacement_w = self->replacement_h = 0;
+    self->replacement_tex = 0;
+    self->replacement_keyed = BR_FALSE;
     self->replacement_tried = BR_FALSE;
+    self->replacement_hashed = BR_FALSE;
     self->replacement_hash = 0;
     self->templates = BrTVTemplateAllocate(self, (br_tv_template_entry*)bufferStoredTemplateEntries,
         BR_ASIZE(bufferStoredTemplateEntries));
@@ -208,6 +209,11 @@ static br_error updateMemory(br_buffer_stored* self, br_pixelmap* pm) {
     self->source = pm;
     self->source_flags = pm->flags;
 
+    /* Fetch any texture pack picture now, with the level, not in the middle of a race */
+    if (pm->type == BR_PMT_INDEX_8 && self->renderer->pixelmap != NULL) {
+        TexturePackLoadGL(&self->renderer->pixelmap->screen->asFront.video, self);
+    }
+
     glBindTexture(GL_TEXTURE_2D, 0);
     GL_CHECK_ERROR();
     return BRE_OK;
@@ -247,6 +253,10 @@ static void BR_CMETHOD_DECL(br_buffer_stored_gl, free)(br_object* _self) {
 
     glDeleteTextures(1, &self->gl_tex);
     self->gl_tex = 0;
+    if (self->replacement_tex != 0) {
+        glDeleteTextures(1, &self->replacement_tex);
+        self->replacement_tex = 0;
+    }
 
     ObjectContainerRemove(self->renderer, (br_object*)self);
 }

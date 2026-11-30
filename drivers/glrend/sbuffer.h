@@ -61,13 +61,15 @@ typedef struct br_buffer_stored {
 
     /*
      * A replacement for the 8 bit texture from the application's texture
-     * pack (RGBA, with alpha 0 where the key colour was), if there is one.
-     * replacement_tried is set once the pack has been looked in.
+     * pack, if there is one: a second GL texture with its own mipmaps, drawn
+     * instead of gl_tex. replacement_tried is set once the pack has been
+     * looked in.
      */
-    br_uint_32 *replacement;
-    int replacement_w, replacement_h;
+    GLuint replacement_tex;
+    br_boolean replacement_keyed;  /* has see-through (black) texels */
     br_boolean replacement_tried;
-    br_uint_32 replacement_hash; /* of the 8 bit pixels it replaced: if they change, the texture is animated */
+    br_boolean replacement_hashed; /* replacement_hash has been taken */
+    br_uint_32 replacement_hash;   /* of the 8 bit pixels it replaces: if they change, the texture is animated */
 
 } br_buffer_stored;
 

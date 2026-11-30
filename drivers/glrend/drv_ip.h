@@ -79,6 +79,12 @@ struct br_buffer_stored* BufferStoredGLAllocate(br_renderer* renderer, br_token 
 GLenum BufferStoredGLGetTexture(br_buffer_stored* self);
 
 /*
+ * v1model.c: load the texture pack's replacement for a stored 8 bit texture,
+ * if it has one and the pack has not been looked in yet.
+ */
+void TexturePackLoadGL(HVIDEO hVideo, br_buffer_stored* tex);
+
+/*
  * gv1buckt.c
  */
 br_geometry_v1_buckets* GeometryV1BucketsGLAllocate(br_renderer_facility* type, const char* id);
