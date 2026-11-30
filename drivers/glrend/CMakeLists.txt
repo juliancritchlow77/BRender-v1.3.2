@@ -21,6 +21,16 @@ add_custom_command(
         COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" "-DFILE=brender.frag.glsl" -P "${BRender_SOURCE_DIR}/cmake/EmbedResource.cmake"
         DEPENDS brender.frag.glsl
 )
+add_custom_command(
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/postfx.vert.glsl.h"
+        COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" "-DFILE=postfx.vert.glsl" -P "${BRender_SOURCE_DIR}/cmake/EmbedResource.cmake"
+        DEPENDS postfx.vert.glsl
+)
+add_custom_command(
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/postfx.frag.glsl.h"
+        COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" "-DFILE=postfx.frag.glsl" -P "${BRender_SOURCE_DIR}/cmake/EmbedResource.cmake"
+        DEPENDS postfx.frag.glsl
+)
 
 
 set(GLSTATE_FILES
@@ -145,6 +155,9 @@ add_library(glrend
         "${CMAKE_CURRENT_BINARY_DIR}/default.frag.glsl.h"
         "${CMAKE_CURRENT_BINARY_DIR}/brender.vert.glsl.h"
         "${CMAKE_CURRENT_BINARY_DIR}/brender.frag.glsl.h"
+        "${CMAKE_CURRENT_BINARY_DIR}/postfx.vert.glsl.h"
+        "${CMAKE_CURRENT_BINARY_DIR}/postfx.frag.glsl.h"
+        postfx.c
         )
 
 get_target_property(target_type glrend TYPE)

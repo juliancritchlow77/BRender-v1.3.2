@@ -102,6 +102,9 @@ void HdModelBindGL(const struct hd_instance* inst);
 GLsizei HdModelCountGL(const struct hd_instance* inst);
 
 /* whether the upgraded graphics are switched on (the pack is drawn) */
+/* postfx.c */
+void PostFxViewDrawnGL(const void* target, int x, int y, int width, int height);
+void PostFxFinishGL(const void* next);
 #define HD_ENABLED(hVideo) ((hVideo)->hdEnabled == NULL || *(hVideo)->hdEnabled)
 
 /*

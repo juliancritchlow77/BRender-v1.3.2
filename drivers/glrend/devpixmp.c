@@ -499,6 +499,8 @@ br_error BR_CMETHOD_DECL(br_device_pixelmap_gl, flush)(br_device_pixelmap* self)
     GLenum gl_format, gl_type;
     GLsizeiptr gl_elem_bytes;
 
+    PostFxFinishGL(NULL);
+
     if (!self->asBack.possiblyDirty) {
         return BRE_OK;
     }

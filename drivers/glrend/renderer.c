@@ -85,6 +85,8 @@ static void BR_CMETHOD_DECL(br_renderer_gl, sceneBegin)(br_renderer* self) {
         BR_ERROR0("Can't render to a non-device depth pixelmap");
     }
 
+    PostFxFinishGL(colour_target);
+
     /*
      * TODO: Consider if we want to handle depth-only renders.
      */
@@ -124,7 +126,42 @@ static void BR_CMETHOD_DECL(br_renderer_gl, sceneBegin)(br_renderer* self) {
     self->has_begun = 1;
 }
 
+/*
+ * Screen effects belong on the main view only: not on the mirror and other small
+ * views, nor on the flat shapes the head-up display draws with the 3D renderer.
+ */
+static void finish_view(br_renderer* self) {
+    br_device_pixelmap* target = self->state.current->output.colour;
+    br_device_pixelmap* screen;
+    HVIDEO hVideo;
+    br_uint_16 base_y = 0;
+    int x, y;
+    float rx, ry;
+
+    if (!self->has_begun || target == NULL || self->scene_stats.triangles_drawn_count < 300) {
+        return;
+    }
+    screen = target->screen;
+    hVideo = &screen->asFront.video;
+    if (hVideo->texturePackDir == NULL || !HD_ENABLED(hVideo)) {
+        return;
+    }
+    if (target->pm_width * 5 < screen->pm_width * 3 || target->pm_height * 2 < screen->pm_height) {
+        return;
+    }
+    if (target->pm_base_y != 0) {
+        if (target->sub_pixelmap) {
+            base_y = target->parent_height - target->pm_height - target->pm_base_y;
+        } else {
+            base_y = target->pm_height - target->pm_base_y;
+        }
+    }
+    DevicePixelmapGLGetViewport(screen, &x, &y, &rx, &ry);
+    PostFxViewDrawnGL(target, (int)(target->pm_base_x * rx + x), (int)(base_y * ry + y), (int)(target->pm_width * rx), (int)(target->pm_height * ry));
+}
+
 void BR_CMETHOD_DECL(br_renderer_gl, sceneEnd)(br_renderer* self) {
+    finish_view(self);
     glDisable(GL_CULL_FACE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
