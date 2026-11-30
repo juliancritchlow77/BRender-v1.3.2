@@ -8,9 +8,11 @@
  * the nearest vertices of the game's model away from where they first were.
  *
  * A name "base~part" takes its colours from <base>.hdm.tga, shared by all such
- * names; with a base starting "PED_" it is lit without gloss.
+ * names; with a base starting "PED_" or "THING" it is lit without gloss, and with a base
+ * starting "FX" it is not lit but adds its colours to what is behind it (black
+ * adds nothing), fading where a surface is seen edge on.
  *
- * File: "HDM1", u32 vertices, u32 indices, 8 floats per vertex (position,
+ * File: "HDM1" (or "HDM2": lit without gloss), u32 vertices, u32 indices, 8 floats per vertex (position,
  * normal, texture coordinates), u32 indices.
  */
 #include <ctype.h>
@@ -42,7 +44,7 @@ typedef struct hd_source {
     float min[3], max[3];
     int nvertices, nindices;
     GLuint texture, vbo, ibo, vao;
-    int matte; /* a person: no gloss */
+    int light; /* the hd_light value: 1 glossy, 2 matte (people), 3 fire (adds its own light) */
     hd_binding* bindings;
 } hd_source;
 
@@ -126,7 +128,7 @@ static hd_source* hd_find(HVIDEO hVideo, const char* ident) {
     if (f == NULL) {
         return s;
     }
-    if (fread(head, 1, sizeof(head), f) != sizeof(head) || memcmp(head, "HDM1", 4) != 0) {
+    if (fread(head, 1, sizeof(head), f) != sizeof(head) || (memcmp(head, "HDM1", 4) != 0 && memcmp(head, "HDM2", 4) != 0)) {
         fclose(f);
         return s;
     }
@@ -164,7 +166,12 @@ static hd_source* hd_find(HVIDEO hVideo, const char* ident) {
         strcpy(base, s->name);
         *strchr(base, '~') = '\0';
         TexturePackFileName(path, sizeof(path), hVideo->texturePackDir, base, ".hdm");
-        s->matte = strncmp(base, "PED_", 4) == 0;
+        s->light = strncmp(base, "PED_", 4) == 0 || strncmp(base, "THING", 5) == 0 ? 2
+            : strncmp(base, "FX", 2) == 0                                               ? 3
+                                                                                        : 1;
+    }
+    if (head[3] == '2') {
+        s->light = 2; /* "HDM2": lit without gloss */
     }
     strncat(path, ".tga", sizeof(path) - strlen(path) - 1);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
@@ -448,7 +455,7 @@ void HdModelBindGL(const struct hd_instance* inst) {
 }
 
 GLfloat HdModelLightGL(const struct hd_instance* inst) {
-    return inst->source->matte ? 2.0f : 1.0f;
+    return inst->source->light == 0 ? 1.0f : (GLfloat)inst->source->light;
 }
 
 GLsizei HdModelCountGL(const struct hd_instance* inst) {

@@ -100,7 +100,7 @@ struct hd_instance* HdModelAttachGL(HVIDEO hVideo, const char* ident, const stru
 void HdModelFreeGL(struct hd_instance* inst);
 void HdModelBindGL(const struct hd_instance* inst);
 GLsizei HdModelCountGL(const struct hd_instance* inst);
-/* the hd_light value to draw it with: 1 glossy, 2 matte */
+/* the hd_light value to draw it with: 1 glossy, 2 matte, 3 additive fire */
 GLfloat HdModelLightGL(const struct hd_instance* inst);
 
 /* whether the upgraded graphics are switched on (the pack is drawn) */

@@ -669,7 +669,17 @@ void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const 
             glUniform1f(hVideo->brenderProgram.uniforms.hd_relief, 0.0f);
         }
         glBufferData(GL_UNIFORM_BUFFER, sizeof(model), &model, GL_STATIC_DRAW);
-        glDrawElements(GL_TRIANGLES, HdModelCountGL(self->hd), GL_UNSIGNED_INT, NULL);
+        if (HdModelLightGL(self->hd) > 2.5f) {
+            /* fire: added to the picture, hiding nothing behind it */
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE);
+            glDepthMask(GL_FALSE);
+            glDrawElements(GL_TRIANGLES, HdModelCountGL(self->hd), GL_UNSIGNED_INT, NULL);
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+        } else {
+            glDrawElements(GL_TRIANGLES, HdModelCountGL(self->hd), GL_UNSIGNED_INT, NULL);
+        }
         glUniform1f(hVideo->brenderProgram.uniforms.hd_light, 0.0f);
         GL_CHECK_ERROR();
         return;

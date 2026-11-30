@@ -290,6 +290,13 @@ void main() {
     fragColour = vec3(r, g, b);
 #endif
 
+    if (hd_light > 2.5) {
+        // fire: its own light, thinning out where one of its sheets is edge on
+        float facing = abs(dot(normalize(normal.xyz), normalize(-position.xyz)));
+        fragColour = vec4(textureColour.rgb * pow(facing, 1.4) * 0.62, 1.0);
+        return;
+    }
+
     if (hd_light > 1.5) {
         // people: the same key light, wrapped round and without gloss, so they
         // stay readable from any side
