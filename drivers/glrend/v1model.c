@@ -338,12 +338,29 @@ GLuint TexturePackImageGL(const char* path, br_boolean* out_keyed) {
 void TexturePackLoadGL(HVIDEO hVideo, br_buffer_stored* tex) {
     br_pixelmap* src = tex->source;
     char path[512];
+    size_t n;
+    FILE* f;
 
     if (hVideo->texturePackDir == NULL || tex->replacement_tried || src == NULL) {
         return;
     }
     tex->replacement_tried = BR_TRUE;
     texpack_path(path, sizeof(path), hVideo->texturePackDir, src->identifier, src->width, src->height);
+    /*
+     * Different pictures can share a name (on different tracks): a file named
+     * with this picture's own hash, NAME_WxH_<hash>.tga, comes first.
+     */
+    n = strlen(path);
+    if (n > 4 && n + 10 < sizeof(path)) {
+        snprintf(path + n - 4, sizeof(path) - n + 4, "_%08x.tga", (unsigned)texpack_hash(src));
+        f = fopen(path, "rb");
+        if (f != NULL) {
+            fclose(f);
+            BrLogPrintf("GLREND: %s has its own picture in the pack\n", path);
+        } else {
+            strcpy(path + n - 4, ".tga");
+        }
+    }
     tex->replacement_tex = TexturePackImageGL(path, &tex->replacement_keyed);
 }
 
